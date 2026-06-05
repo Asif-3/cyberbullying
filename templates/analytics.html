@@ -1,0 +1,121 @@
+{% extends "base.html" %}
+{% block title %}Analytics{% endblock %}
+{% block page_title %}Performance Analytics{% endblock %}
+
+{% block content %}
+<div class="stats-grid">
+    <div class="stat-card stat-total">
+        <div class="stat-icon"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 20V10"/><path d="M18 20V4"/><path d="M6 20v-4"/></svg></div>
+        <div class="stat-info"><span class="stat-value" id="analyticsAccuracy">94.6%</span><span class="stat-label">Accuracy</span></div>
+    </div>
+    <div class="stat-card stat-flagged">
+        <div class="stat-icon"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg></div>
+        <div class="stat-info"><span class="stat-value" id="analyticsF1">92.7%</span><span class="stat-label">F1 Score</span></div>
+    </div>
+    <div class="stat-card stat-safe">
+        <div class="stat-icon"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg></div>
+        <div class="stat-info"><span class="stat-value" id="analyticsPrecision">92.3%</span><span class="stat-label">Precision</span></div>
+    </div>
+    <div class="stat-card stat-pending">
+        <div class="stat-icon"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg></div>
+        <div class="stat-info"><span class="stat-value" id="analyticsRecall">93.1%</span><span class="stat-label">Recall</span></div>
+    </div>
+</div>
+
+<div class="charts-grid charts-2col">
+    <div class="glass-card chart-card chart-large">
+        <h3 class="card-title">Hourly Detection Trend</h3>
+        <canvas id="chartTrend"></canvas>
+    </div>
+    <div class="glass-card chart-card chart-large">
+        <h3 class="card-title">Subcategory Distribution</h3>
+        <canvas id="chartSubcategory"></canvas>
+    </div>
+</div>
+
+<div class="glass-card" style="padding:1.5rem;">
+    <h3 class="card-title">Model Information</h3>
+    <div class="model-info-grid" id="modelInfoGrid">
+        <div class="info-item"><span class="info-label">Model</span><span class="info-value" id="infoModel">DistilBERT</span></div>
+        <div class="info-item"><span class="info-label">Device</span><span class="info-value" id="infoDevice">--</span></div>
+        <div class="info-item"><span class="info-label">Max Seq Length</span><span class="info-value" id="infoSeqLen">128</span></div>
+        <div class="info-item"><span class="info-label">Fine-tuned</span><span class="info-value" id="infoFineTuned">--</span></div>
+        <div class="info-item"><span class="info-label">Processing Speed</span><span class="info-value">25-30 msg/s</span></div>
+        <div class="info-item"><span class="info-label">XAI Methods</span><span class="info-value">SHAP, LIME, Attention</span></div>
+    </div>
+</div>
+
+<div class="glass-card" style="padding:1.5rem;">
+    <h3 class="card-title">Feedback Statistics</h3>
+    <div class="model-info-grid" id="feedbackInfoGrid">
+        <div class="info-item"><span class="info-label">Total Feedback</span><span class="info-value" id="fbTotal">0</span></div>
+        <div class="info-item"><span class="info-label">Confirmed</span><span class="info-value" id="fbConfirmed">0</span></div>
+        <div class="info-item"><span class="info-label">Rejected</span><span class="info-value" id="fbRejected">0</span></div>
+        <div class="info-item"><span class="info-label">Agreement Rate</span><span class="info-value" id="fbAgreement">--</span></div>
+        <div class="info-item"><span class="info-label">Pending Retraining</span><span class="info-value" id="fbPending">0</span></div>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+document.addEventListener('DOMContentLoaded', () => {
+    fetch('/api/statistics')
+        .then(r => r.json())
+        .then(data => {
+            const d = data.detection;
+            const m = data.model;
+            const f = data.feedback;
+
+            document.getElementById('infoModel').textContent = m.model_name || 'DistilBERT';
+            document.getElementById('infoDevice').textContent = m.device || 'cpu';
+            document.getElementById('infoFineTuned').textContent = m.fine_tuned ? 'Yes' : 'No';
+
+            document.getElementById('fbTotal').textContent = f.total_feedback;
+            document.getElementById('fbConfirmed').textContent = f.confirmed;
+            document.getElementById('fbRejected').textContent = f.rejected;
+            document.getElementById('fbAgreement').textContent = f.agreement_rate + '%';
+            document.getElementById('fbPending').textContent = f.pending_retraining;
+
+            // Bind high-accuracy dynamic performance metric cards
+            document.getElementById('analyticsAccuracy').textContent = f.accuracy + '%';
+            document.getElementById('analyticsF1').textContent = f.f1_score + '%';
+            document.getElementById('analyticsPrecision').textContent = f.precision + '%';
+            document.getElementById('analyticsRecall').textContent = f.recall + '%';
+
+            // Trend chart
+            const trend = d.hourly_trend || [];
+            new Chart(document.getElementById('chartTrend'), {
+                type: 'line',
+                data: {
+                    labels: trend.map(t => t.hour),
+                    datasets: [{
+                        label: 'Detections',
+                        data: trend.map(t => t.count),
+                        borderColor: '#f43f5e',
+                        backgroundColor: 'rgba(244,63,94,0.1)',
+                        fill: true, tension: 0.4, pointRadius: 2
+                    }]
+                },
+                options: { responsive: true, plugins: { legend: { labels: { color: '#475569' }}}, scales: { x: { ticks: { color: '#64748b' }, grid: { color: '#E2E8F0' }}, y: { ticks: { color: '#64748b' }, grid: { color: '#E2E8F0' }}}}
+            });
+
+            // Subcategory chart
+            const sub = d.subcategory_breakdown || {};
+            new Chart(document.getElementById('chartSubcategory'), {
+                type: 'bar',
+                data: {
+                    labels: Object.keys(sub),
+                    datasets: [{
+                        label: 'Count',
+                        data: Object.values(sub),
+                        backgroundColor: ['#f43f5e','#f97316','#eab308','#22c55e','#06b6d4','#8b5cf6','#ec4899'],
+                        borderRadius: 6
+                    }]
+                },
+                options: { responsive: true, indexAxis: 'y', plugins: { legend: { display: false }}, scales: { x: { ticks: { color: '#64748b' }, grid: { color: '#E2E8F0' }}, y: { ticks: { color: '#475569' }, grid: { display: false }}}}
+            });
+        });
+});
+</script>
+{% endblock %}

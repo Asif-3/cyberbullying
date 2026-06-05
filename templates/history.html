@@ -1,0 +1,270 @@
+{% extends "base.html" %}
+{% block title %}History{% endblock %}
+{% block page_title %}Detection History{% endblock %}
+
+{% block content %}
+<div class="glass-card" style="padding:1.5rem;">
+    <div class="history-controls">
+        <div class="filter-group" style="display: flex; gap: 0.75rem; align-items: center; width: 100%; flex-wrap: wrap;">
+            <select id="filterStatus" class="select-input" onchange="currentPage=0; loadHistory()">
+                <option value="all">All Status</option>
+                <option value="pending">Pending</option>
+                <option value="confirmed">Confirmed</option>
+                <option value="rejected">Rejected</option>
+            </select>
+            <select id="filterSeverity" class="select-input" onchange="currentPage=0; loadHistory()">
+                <option value="all">All Severity</option>
+                <option value="critical">Critical</option>
+                <option value="high">High</option>
+                <option value="medium">Medium</option>
+                <option value="low">Low</option>
+            </select>
+            <button class="btn btn-danger" id="btnDeleteSelected" onclick="deleteSelected()" style="background: var(--danger); color: white; display: none; gap: 0.5rem; align-items: center; border-radius: var(--radius-sm); border: none; padding: 0.6rem 1.25rem; font-size: 0.85rem; font-weight: 600; cursor: pointer; transition: all var(--transition);">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/><line x1="10" y1="11" x2="10" y2="17"/><line x1="14" y1="11" x2="14" y2="17"/></svg>
+                <span>Delete Selected</span>
+            </button>
+        </div>
+    </div>
+</div>
+
+<div class="glass-card" style="padding:0; overflow:hidden;">
+    <div class="table-container">
+        <table class="data-table" id="historyTable">
+            <thead>
+                <tr>
+                    <th style="width: 40px; text-align: center;"><input type="checkbox" id="selectAll" onclick="toggleSelectAll(this)"></th>
+                    <th>ID</th>
+                    <th>Text</th>
+                    <th>Source</th>
+                    <th>Prediction</th>
+                    <th>Confidence</th>
+                    <th>Severity</th>
+                    <th>Status</th>
+                    <th>Actions</th>
+                </tr>
+            </thead>
+            <tbody id="historyBody">
+                <tr><td colspan="9" class="empty-row">Loading...</td></tr>
+            </tbody>
+        </table>
+    </div>
+</div>
+
+<div class="pagination" id="pagination"></div>
+
+<!-- Detail Modal -->
+<div class="modal-overlay" id="detailModal" style="display:none;" onclick="if(event.target===this)closeModal()">
+    <div class="modal-content glass-card">
+        <div class="modal-header">
+            <h3>Detection Details</h3>
+            <button class="btn-close" onclick="closeModal()">&times;</button>
+        </div>
+        <div class="modal-body" id="modalBody"></div>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+let currentPage = 0;
+const pageSize = 20;
+
+function loadHistory() {
+    const statusEl = document.getElementById('filterStatus');
+    const severityEl = document.getElementById('filterSeverity');
+    const status = statusEl ? statusEl.value : 'all';
+    const severity = severityEl ? severityEl.value : 'all';
+
+    fetch(`/api/posts?limit=${pageSize}&offset=${currentPage * pageSize}&status=${status}&severity=${severity}`)
+        .then(r => r.json())
+        .then(data => {
+            const tbody = document.getElementById('historyBody');
+            if (!tbody) return;
+
+            // Reset "Select All" checkbox
+            const selectAll = document.getElementById('selectAll');
+            if (selectAll) selectAll.checked = false;
+            updateDeleteButton();
+
+            if (!data.posts || data.posts.length === 0) {
+                tbody.innerHTML = '<tr><td colspan="9" class="empty-row">No records found</td></tr>';
+                const pag = document.getElementById('pagination');
+                if (pag) pag.innerHTML = '';
+                return;
+            }
+            tbody.innerHTML = data.posts.map(p => `
+                <tr class="${p.prediction === 1 ? 'row-flagged' : ''}">
+                    <td style="text-align: center;"><input type="checkbox" class="post-checkbox" value="${p.id}" onclick="updateDeleteButton()"></td>
+                    <td>#${p.id}</td>
+                    <td class="text-cell" title="${p.text.replace(/"/g,'&quot;')}">${p.text.substring(0, 60)}${p.text.length > 60 ? '...' : ''}</td>
+                    <td><span class="source-badge source-${p.source}">${p.source}</span></td>
+                    <td><span class="pred-badge pred-${p.prediction === 1 ? 'bully' : 'safe'}">${p.prediction_label}</span></td>
+                    <td>${(p.confidence * 100).toFixed(1)}%</td>
+                    <td><span class="severity-badge severity-${p.severity}">${p.severity}</span></td>
+                    <td><span class="status-badge status-${p.moderator_action}">${p.moderator_action}</span></td>
+                    <td class="action-cell">
+                        <button class="btn-sm btn-view" onclick="viewDetail(${p.id})">View</button>
+                        ${p.moderator_action === 'pending' ? `
+                            <button class="btn-sm btn-confirm" onclick="moderate(${p.id},'confirmed')">✓</button>
+                            <button class="btn-sm btn-reject" onclick="moderate(${p.id},'rejected')">✗</button>
+                        ` : ''}
+                    </td>
+                </tr>
+            `).join('');
+            
+            // Render interactive pagination controls
+            renderPagination(data.total);
+        });
+}
+
+function renderPagination(total) {
+    const pag = document.getElementById('pagination');
+    if (!pag) return;
+    const totalPages = Math.ceil(total / pageSize);
+    if (totalPages <= 1) {
+        pag.innerHTML = '';
+        return;
+    }
+    
+    let html = '';
+    html += `<button class="btn-sm btn-view" ${currentPage === 0 ? 'disabled' : ''} onclick="changePage(${currentPage - 1})">Prev</button>`;
+    
+    for (let i = 0; i < totalPages; i++) {
+        if (i === 0 || i === totalPages - 1 || Math.abs(i - currentPage) <= 1) {
+            html += `<button class="btn-sm ${i === currentPage ? 'btn-primary' : 'btn-view'}" onclick="changePage(${i})">${i + 1}</button>`;
+        } else if (i === 1 || i === totalPages - 2) {
+            html += `<span class="pagination-ellipsis" style="color:#64748b; padding:0 0.25rem;">...</span>`;
+        }
+    }
+    
+    html += `<button class="btn-sm btn-view" ${currentPage === totalPages - 1 ? 'disabled' : ''} onclick="changePage(${currentPage + 1})">Next</button>`;
+    
+    // Format repeated ellipses out
+    pag.innerHTML = html.replace(/(<span class="pagination-ellipsis"[^>]*>\.\.\.<\/span>)+/g, '<span class="pagination-ellipsis" style="color:#64748b; padding:0 0.25rem;">...</span>');
+}
+
+function changePage(page) {
+    currentPage = page;
+    loadHistory();
+}
+
+function moderate(id, action) {
+    fetch('/api/moderate', {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({post_id: id, action: action})
+    }).then(() => loadHistory());
+}
+
+function viewDetail(id) {
+    fetch(`/api/posts/${id}`)
+        .then(r => r.json())
+        .then(p => {
+            const lime = p.explanation_lime || {};
+            const features = (lime.features || []).slice(0, 10);
+            document.getElementById('modalBody').innerHTML = `
+                <div class="detail-section">
+                    <h4>Original Text</h4>
+                    <p class="detail-text">${p.text}</p>
+                </div>
+                <div class="detail-grid">
+                    <div class="detail-item"><span class="detail-label">Prediction</span><span class="pred-badge pred-${p.prediction === 1 ? 'bully' : 'safe'}">${p.prediction_label}</span></div>
+                    <div class="detail-item"><span class="detail-label">Confidence</span><span>${(p.confidence * 100).toFixed(1)}%</span></div>
+                    <div class="detail-item"><span class="detail-label">Severity</span><span class="severity-badge severity-${p.severity}">${p.severity}</span></div>
+                    <div class="detail-item"><span class="detail-label">Category</span><span>${p.subcategory}</span></div>
+                    <div class="detail-item"><span class="detail-label">Source</span><span class="source-badge source-${p.source}">${p.source}</span></div>
+                    <div class="detail-item"><span class="detail-label">Status</span><span class="status-badge status-${p.moderator_action}">${p.moderator_action}</span></div>
+                </div>
+                ${features.length > 0 ? `
+                <div class="detail-section">
+                    <h4>Key Features (XAI)</h4>
+                    <div class="feature-bars">
+                        ${features.map(f => `
+                            <div class="feature-row">
+                                <span class="feature-word">${f.word}</span>
+                                <div class="feature-bar-bg"><div class="feature-bar-fill ${f.weight > 0 ? 'positive' : 'negative'}" style="width:${Math.min(Math.abs(f.weight) * 100, 100)}%"></div></div>
+                                <span class="feature-weight">${f.weight > 0 ? '+' : ''}${f.weight.toFixed(3)}</span>
+                            </div>
+                        `).join('')}
+                    </div>
+                </div>` : ''}
+                <div class="detail-section">
+                    <p class="detail-meta">Created: ${new Date(p.created_at).toLocaleString()}</p>
+                    ${p.reviewed_at ? `<p class="detail-meta">Reviewed: ${new Date(p.reviewed_at).toLocaleString()} by ${p.reviewed_by}</p>` : ''}
+                </div>
+            `;
+            document.getElementById('detailModal').style.display = 'flex';
+        });
+}
+
+function closeModal() {
+    document.getElementById('detailModal').style.display = 'none';
+}
+
+function toggleSelectAll(master) {
+    const checkboxes = document.querySelectorAll('.post-checkbox');
+    checkboxes.forEach(cb => cb.checked = master.checked);
+    updateDeleteButton();
+}
+
+function updateDeleteButton() {
+    const checkboxes = document.querySelectorAll('.post-checkbox');
+    const checkedCount = Array.from(checkboxes).filter(cb => cb.checked).length;
+    const deleteBtn = document.getElementById('btnDeleteSelected');
+    if (deleteBtn) {
+        if (checkedCount > 0) {
+            deleteBtn.style.display = 'inline-flex';
+        } else {
+            deleteBtn.style.display = 'none';
+        }
+    }
+}
+
+function deleteSelected() {
+    const checkboxes = document.querySelectorAll('.post-checkbox:checked');
+    const ids = Array.from(checkboxes).map(cb => parseInt(cb.value));
+    if (ids.length === 0) return;
+
+    if (confirm(`Are you sure you want to delete the ${ids.length} selected post(s)?`)) {
+        const deleteBtn = document.getElementById('btnDeleteSelected');
+        if (deleteBtn) {
+            deleteBtn.disabled = true;
+            deleteBtn.innerHTML = '<span class="spinner"></span> Deleting...';
+        }
+
+        fetch('/api/posts/delete', {
+            method: 'POST',
+            headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify({post_ids: ids})
+        })
+        .then(r => r.json())
+        .then(data => {
+            if (data.success) {
+                showToast(`Successfully deleted ${data.deleted_count} post(s)`, 'success');
+                const selectAll = document.getElementById('selectAll');
+                if (selectAll) selectAll.checked = false;
+                currentPage = 0;
+                loadHistory();
+            } else {
+                showToast(data.error || 'Failed to delete posts', 'danger');
+            }
+        })
+        .catch(() => {
+            showToast('Failed to delete posts due to server error', 'danger');
+        })
+        .finally(() => {
+            if (deleteBtn) {
+                deleteBtn.disabled = false;
+                deleteBtn.style.display = 'none';
+                deleteBtn.innerHTML = `
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/><line x1="10" y1="11" x2="10" y2="17"/><line x1="14" y1="11" x2="14" y2="17"/></svg>
+                    <span>Delete Selected</span>
+                `;
+            }
+        });
+    }
+}
+
+document.addEventListener('DOMContentLoaded', loadHistory);
+</script>
+{% endblock %}

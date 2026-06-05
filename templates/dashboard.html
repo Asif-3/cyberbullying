@@ -1,0 +1,122 @@
+{% extends "base.html" %}
+{% block title %}Dashboard{% endblock %}
+{% block page_title %}Real-Time Detection Dashboard{% endblock %}
+
+{% block content %}
+<!-- Stats Cards -->
+<div class="stats-grid" id="statsGrid">
+    <div class="stat-card stat-total">
+        <div class="stat-icon"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg></div>
+        <div class="stat-info"><span class="stat-value" id="statTotal">0</span><span class="stat-label">Total Processed</span></div>
+    </div>
+    <div class="stat-card stat-flagged">
+        <div class="stat-icon"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg></div>
+        <div class="stat-info"><span class="stat-value" id="statFlagged">0</span><span class="stat-label">Flagged</span></div>
+    </div>
+    <div class="stat-card stat-safe">
+        <div class="stat-icon"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg></div>
+        <div class="stat-info"><span class="stat-value" id="statSafe">0</span><span class="stat-label">Safe</span></div>
+    </div>
+    <div class="stat-card stat-pending">
+        <div class="stat-icon"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg></div>
+        <div class="stat-info"><span class="stat-value" id="statPending">0</span><span class="stat-label">Pending Review</span></div>
+    </div>
+</div>
+
+<!-- Analyze Input -->
+<div class="analyze-section glass-card">
+    <h2 class="section-title">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.35-4.35"/></svg>
+        Analyze Text
+    </h2>
+    <div class="analyze-form">
+        <textarea id="analyzeInput" class="analyze-textarea" placeholder="Enter text to analyze for cyberbullying..." rows="3"></textarea>
+        <div class="analyze-controls">
+            <select id="xaiMethod" class="select-input">
+                <option value="lime">LIME Explanation</option>
+                <option value="shap">SHAP Explanation</option>
+                <option value="keyword">Keyword Heuristic</option>
+            </select>
+            <select id="sourceSelect" class="select-input">
+                <option value="manual">Manual Input</option>
+                <option value="twitter">Twitter</option>
+                <option value="reddit">Reddit</option>
+                <option value="facebook">Facebook</option>
+            </select>
+            <button class="btn btn-primary" id="btnAnalyze" onclick="analyzeText()">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.35-4.35"/></svg>
+                Analyze
+            </button>
+        </div>
+    </div>
+</div>
+
+<!-- Results Panel -->
+<div class="results-section" id="resultsSection" style="display:none;">
+    <div class="result-grid">
+        <!-- Prediction Card -->
+        <div class="glass-card result-prediction" id="predictionCard">
+            <h3 class="card-title">Prediction Result</h3>
+            <div class="prediction-display">
+                <div class="prediction-badge" id="predictionBadge">--</div>
+                <div class="prediction-details">
+                    <div class="detail-row"><span class="detail-label">Confidence</span><span class="detail-value" id="predConfidence">--</span></div>
+                    <div class="detail-row"><span class="detail-label">Severity</span><span class="detail-value" id="predSeverity">--</span></div>
+                    <div class="detail-row"><span class="detail-label">Category</span><span class="detail-value" id="predCategory">--</span></div>
+                    <div class="detail-row"><span class="detail-label">Latency</span><span class="detail-value" id="predLatency">--</span></div>
+                    <div class="detail-row"><span class="detail-label">Model</span><span class="detail-value" id="predModel">--</span></div>
+                </div>
+            </div>
+            <div class="confidence-bar-container">
+                <div class="confidence-bar" id="confidenceBar"></div>
+            </div>
+        </div>
+
+        <!-- Explanation Card -->
+        <div class="glass-card result-explanation">
+            <h3 class="card-title">XAI Explanation</h3>
+            <div class="explanation-method" id="explanationMethod">--</div>
+            <div class="feature-bars" id="featureBars"></div>
+        </div>
+    </div>
+
+    <!-- Attention Heatmap -->
+    <div class="glass-card attention-section">
+        <h3 class="card-title">Attention Visualization</h3>
+        <div class="attention-heatmap" id="attentionHeatmap"></div>
+    </div>
+</div>
+
+<!-- Live Feed -->
+<div class="live-feed-section glass-card">
+    <div class="feed-header">
+        <h2 class="section-title">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></svg>
+            Live Detection Feed
+        </h2>
+        <span class="feed-count" id="feedCount">0 detections</span>
+    </div>
+    <div class="feed-list" id="feedList">
+        <div class="feed-empty">
+            <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" opacity="0.3"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></svg>
+            <p>No detections yet. Start the stream or analyze text manually.</p>
+        </div>
+    </div>
+</div>
+
+<!-- Charts Row -->
+<div class="charts-grid">
+    <div class="glass-card chart-card">
+        <h3 class="card-title">Detection Distribution</h3>
+        <canvas id="chartDistribution"></canvas>
+    </div>
+    <div class="glass-card chart-card">
+        <h3 class="card-title">Severity Breakdown</h3>
+        <canvas id="chartSeverity"></canvas>
+    </div>
+    <div class="glass-card chart-card">
+        <h3 class="card-title">Source Distribution</h3>
+        <canvas id="chartSources"></canvas>
+    </div>
+</div>
+{% endblock %}

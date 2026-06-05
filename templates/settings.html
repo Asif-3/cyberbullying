@@ -1,0 +1,261 @@
+{% extends "base.html" %}
+{% block title %}Settings{% endblock %}
+{% block page_title %}System Settings & Retraining{% endblock %}
+
+{% block content %}
+<div class="settings-grid">
+    <!-- Model Configuration -->
+    <div class="glass-card settings-card">
+        <h3 class="card-title">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+            Model Configuration
+        </h3>
+        <div class="settings-form">
+            <div class="form-group">
+                <label>Model Architecture</label>
+                <select class="select-input" id="modelArchitecture">
+                    <option value="distilbert-base-uncased">DistilBERT (distilbert-base-uncased)</option>
+                    <option value="bert-base-uncased">BERT (bert-base-uncased)</option>
+                    <option value="roberta-base">RoBERTa (roberta-base)</option>
+                    <option value="albert-base-v2">ALBERT (albert-base-v2)</option>
+                </select>
+            </div>
+            <div class="form-group">
+                <label>Confidence Threshold</label>
+                <input type="range" min="0.3" max="0.9" step="0.05" value="0.5" class="range-input" id="thresholdRange" oninput="document.getElementById('thresholdVal').textContent=parseFloat(this.value).toFixed(2)">
+                <span id="thresholdVal" class="range-value">0.50</span>
+            </div>
+            <div class="form-group">
+                <label>Max Sequence Length</label>
+                <input type="number" value="128" class="text-input" disabled>
+            </div>
+            <button class="btn btn-primary" id="btnSaveSettingsModel" onclick="saveSettings()" style="margin-top:0.5rem; justify-content:center;">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/></svg>
+                Save Configurations
+            </button>
+        </div>
+    </div>
+
+    <!-- Stream Configuration -->
+    <div class="glass-card settings-card">
+        <h3 class="card-title">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></svg>
+            Stream Configuration
+        </h3>
+        <div class="settings-form">
+            <div class="form-group">
+                <label>Stream Interval (seconds)</label>
+                <input type="number" value="3" min="1" max="10" class="text-input" id="streamInterval">
+            </div>
+            <div class="form-group">
+                <label>Bullying Ratio (simulation)</label>
+                <input type="range" min="0.1" max="0.8" step="0.05" value="0.35" class="range-input" id="bullyRatio" oninput="document.getElementById('ratioVal').textContent=parseFloat(this.value).toFixed(2)">
+                <span id="ratioVal" class="range-value">0.35</span>
+            </div>
+            <div class="form-group">
+                <label>Buffer Size</label>
+                <input type="number" value="100" class="text-input" disabled>
+            </div>
+            <button class="btn btn-primary" id="btnSaveSettingsStream" onclick="saveSettings()" style="margin-top:0.5rem; justify-content:center;">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/></svg>
+                Save Configurations
+            </button>
+        </div>
+    </div>
+
+    <!-- Active Retraining Card -->
+    <div class="glass-card settings-card" id="retrainingCard">
+        <h3 class="card-title">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>
+            Active Retraining Loop
+        </h3>
+        <div class="settings-form">
+            <div class="form-group">
+                <label>Pending Feedback Corrections</label>
+                <div class="stat-value" id="settingsPendingFeedback" style="font-size:1.8rem; margin:0.25rem 0; color:var(--warning); font-weight: 800;">0</div>
+                <span class="info-label" style="font-size:0.75rem; color:var(--text-muted);">Moderator corrections collected since last training run.</span>
+            </div>
+            
+            <div class="retrain-progress-container" id="retrainProgressContainer" style="display:none; margin-top:0.5rem;">
+                <div class="info-label" id="retrainStatusText" style="margin-bottom:0.25rem; font-weight:600; color:var(--accent);">Training Model...</div>
+                <div class="confidence-bar-container" style="background:rgba(100,116,139,0.08); height:8px; border-radius:4px; overflow:hidden;">
+                    <div class="confidence-bar" id="retrainProgressBar" style="width:0%; height:100%; background:linear-gradient(90deg, var(--accent), #8b5cf6); transition: width 0.3s ease;"></div>
+                </div>
+            </div>
+            
+            <button class="btn btn-primary" id="btnTriggerRetrain" onclick="triggerRetrain()" style="margin-top:0.5rem; justify-content:center;">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>
+                Run Retraining Now
+            </button>
+        </div>
+    </div>
+
+    <!-- XAI Configuration -->
+    <div class="glass-card settings-card">
+        <h3 class="card-title">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M12 1v2M12 21v2M4.22 4.22l1.42 1.42M18.36 18.36l1.42 1.42M1 12h2M21 12h2M4.22 19.78l1.42-1.42M18.36 5.64l1.42-1.42"/></svg>
+            XAI Configuration
+        </h3>
+        <div class="settings-form">
+            <div class="form-group">
+                <label>Default XAI Method</label>
+                <select class="select-input"><option>LIME</option><option>SHAP</option><option>Keyword Heuristic</option></select>
+            </div>
+            <div class="form-group">
+                <label>LIME Features Count</label>
+                <input type="number" value="10" min="5" max="20" class="text-input">
+            </div>
+            <div class="form-group">
+                <label>LIME Samples</label>
+                <input type="number" value="100" min="50" max="500" class="text-input">
+            </div>
+        </div>
+    </div>
+
+
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+let pollingInterval = null;
+
+document.addEventListener('DOMContentLoaded', () => {
+    // 1. Fetch current settings from backend
+    fetch('/api/settings')
+        .then(r => r.json())
+        .then(data => {
+            document.getElementById('thresholdRange').value = data.confidence_threshold;
+            document.getElementById('thresholdVal').textContent = data.confidence_threshold.toFixed(2);
+            document.getElementById('streamInterval').value = data.stream_interval;
+            document.getElementById('bullyRatio').value = data.bully_ratio;
+            document.getElementById('ratioVal').textContent = data.bully_ratio.toFixed(2);
+            if (data.model_name) {
+                document.getElementById('modelArchitecture').value = data.model_name;
+            }
+        });
+
+    // 2. Fetch pending feedback count
+    loadPendingCount();
+    
+    // 3. Monitor training progress if active
+    checkRetrainingStatus();
+});
+
+function loadPendingCount() {
+    fetch('/api/statistics')
+        .then(r => r.json())
+        .then(data => {
+            const count = data.feedback.pending_retraining;
+            document.getElementById('settingsPendingFeedback').textContent = count;
+            const btn = document.getElementById('btnTriggerRetrain');
+            if (count === 0) {
+                btn.disabled = true;
+                btn.classList.add('disabled');
+                btn.style.opacity = '0.6';
+                btn.style.cursor = 'not-allowed';
+                btn.title = "No new feedback entries to retrain on.";
+            } else {
+                btn.disabled = false;
+                btn.classList.remove('disabled');
+                btn.style.opacity = '1';
+                btn.style.cursor = 'pointer';
+                btn.title = "Train model with new corrections.";
+            }
+        });
+}
+
+function saveSettings() {
+    const threshold = parseFloat(document.getElementById('thresholdRange').value);
+    const interval = parseFloat(document.getElementById('streamInterval').value);
+    const ratio = parseFloat(document.getElementById('bullyRatio').value);
+    const modelName = document.getElementById('modelArchitecture').value;
+
+    const modelBtn = document.getElementById('btnSaveSettingsModel');
+    const streamBtn = document.getElementById('btnSaveSettingsStream');
+    
+    [modelBtn, streamBtn].forEach(btn => {
+        btn.disabled = true;
+        btn.innerHTML = '<span class="spinner"></span> Saving...';
+    });
+
+    fetch('/api/settings', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+            confidence_threshold: threshold,
+            stream_interval: interval,
+            bully_ratio: ratio,
+            model_name: modelName
+        })
+    })
+    .then(r => r.json())
+    .then(data => {
+        showToast('Settings saved and applied successfully!', 'success');
+    })
+    .catch(() => {
+        showToast('Failed to save settings.', 'danger');
+    })
+    .finally(() => {
+        [modelBtn, streamBtn].forEach(btn => {
+            btn.disabled = false;
+            btn.innerHTML = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/></svg> Save Configurations';
+        });
+    });
+}
+
+function triggerRetrain() {
+    const btn = document.getElementById('btnTriggerRetrain');
+    btn.disabled = true;
+    btn.innerHTML = '<span class="spinner"></span> Starting Retraining...';
+
+    fetch('/api/model/retrain', { method: 'POST' })
+    .then(r => r.json())
+    .then(data => {
+        if (data.error) {
+            showToast(data.error, 'danger');
+            loadPendingCount();
+        } else {
+            showToast('Active learning retraining started in background!', 'info');
+            checkRetrainingStatus();
+        }
+    })
+    .catch(() => {
+        showToast('Failed to trigger retraining.', 'danger');
+        loadPendingCount();
+    });
+}
+
+function checkRetrainingStatus() {
+    fetch('/api/model/retrain/status')
+        .then(r => r.json())
+        .then(data => {
+            const container = document.getElementById('retrainProgressContainer');
+            const bar = document.getElementById('retrainProgressBar');
+            const text = document.getElementById('retrainStatusText');
+            const btn = document.getElementById('btnTriggerRetrain');
+
+            if (data.in_progress) {
+                container.style.display = 'block';
+                bar.style.width = data.progress + '%';
+                text.textContent = `Status: ${data.status.toUpperCase()} (${data.progress}%)`;
+                btn.disabled = true;
+                btn.innerHTML = '<span class="spinner"></span> Retraining active...';
+                
+                if (!pollingInterval) {
+                    pollingInterval = setInterval(checkRetrainingStatus, 1500);
+                }
+            } else {
+                container.style.display = 'none';
+                if (pollingInterval) {
+                    clearInterval(pollingInterval);
+                    pollingInterval = null;
+                    showToast('Model retraining and hot-reload finished successfully!', 'success');
+                    loadPendingCount();
+                }
+                btn.innerHTML = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg> Run Retraining Now';
+            }
+        });
+}
+</script>
+{% endblock %}

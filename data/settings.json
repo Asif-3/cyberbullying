@@ -1,0 +1,5 @@
+{
+    "confidence_threshold": 0.6,
+    "stream_interval": 3.0,
+    "model_name": "bert-base-uncased"
+}
